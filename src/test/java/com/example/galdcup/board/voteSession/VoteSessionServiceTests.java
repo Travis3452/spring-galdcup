@@ -5,9 +5,11 @@ import com.example.galdcup.board.board.validator.BoardValidator;
 import com.example.galdcup.board.vote.domain.VoteOption;
 import com.example.galdcup.board.vote.redis.VoteCountSnapshot;
 import com.example.galdcup.board.vote.redis.VoteRedisManager;
+import com.example.galdcup.board.vote.request.VoteOptionRequest;
 import com.example.galdcup.board.voteSession.domain.VoteSession;
 import com.example.galdcup.board.voteSession.domain.VoteSessionRepository;
 import com.example.galdcup.board.voteSession.redis.VoteSessionRedisManager;
+import com.example.galdcup.board.voteSession.request.CreateVoteSessionRequest;
 import com.example.galdcup.board.voteSession.validator.VoteSessionValidator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,8 +32,9 @@ class VoteSessionServiceTests {
     private final BoardValidator boards = mock(BoardValidator.class);
     private final VoteSessionRedisManager cache = mock(VoteSessionRedisManager.class);
     private final VoteRedisManager redis = mock(VoteRedisManager.class);
+    private final VoteSessionValidator validator = mock(VoteSessionValidator.class);
     private final VoteSessionService service = new VoteSessionService(repository, boards,
-            mock(VoteSessionValidator.class), cache, redis);
+            validator, cache, redis);
     private VoteSession session = VoteSession.builder().id(100L)
             .board(Board.builder().id(10L).status(Board.Status.OPEN).build())
             .startTime(OffsetDateTime.now().minusHours(1)).endTime(OffsetDateTime.now().plusHours(1))
@@ -40,6 +43,23 @@ class VoteSessionServiceTests {
     private final VoteCountSnapshot open = new VoteCountSnapshot(Map.of(0, 4L, 1, 7L), "2", null);
     private final VoteCountSnapshot closed = new VoteCountSnapshot(
             open.counts(), "2", System.currentTimeMillis());
+
+    @Test
+    void creationLocksBoardBeforeCheckingAndSavingSession() {
+        Board board = session.getBoard();
+        when(boards.requireBoardManagerAccess(10L, 7L)).thenReturn(board);
+        var request = new CreateVoteSessionRequest("topic", "description", OffsetDateTime.now(),
+                OffsetDateTime.now().plusHours(1), List.of(
+                new VoteOptionRequest("A", "a.png"), new VoteOptionRequest("B", "b.png")));
+
+        service.createVoteSession(10L, 7L, request);
+
+        var order = inOrder(boards, validator, repository);
+        order.verify(boards).lockForVoteCreation(10L);
+        order.verify(boards).requireBoardManagerAccess(10L, 7L);
+        order.verify(validator).validateNoActiveVoteSession(board);
+        order.verify(repository).save(any(VoteSession.class));
+    }
 
     @BeforeEach
     void beginTransaction() {

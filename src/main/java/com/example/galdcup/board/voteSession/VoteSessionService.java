@@ -41,6 +41,7 @@ public class VoteSessionService {
     /** 투표 세션 생성 */
     @Transactional
     public VoteSessionDto createVoteSession(Long boardId, Long boardManagerId, CreateVoteSessionRequest request) {
+        boardValidator.lockForVoteCreation(boardId);
         Board board = boardValidator.requireBoardManagerAccess(boardId, boardManagerId);
         voteSessionValidator.validateNoActiveVoteSession(board);
 

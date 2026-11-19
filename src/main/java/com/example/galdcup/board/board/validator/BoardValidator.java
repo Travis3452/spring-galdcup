@@ -18,6 +18,12 @@ public class BoardValidator {
     private final BoardRepository boardRepository;
     private final BoardManagerRequestRepository boardManagerRequestRepository;
 
+    /** 같은 게시판의 투표 생성 검사와 저장을 트랜잭션 종료까지 직렬화한다. */
+    public void lockForVoteCreation(Long boardId) {
+        boardRepository.lockForVoteCreation(boardId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 게시판입니다."));
+    }
+
     /** 기본 조회 */
     public Board findByIdOrThrow(Long boardId) {
         return boardRepository.findById(boardId)

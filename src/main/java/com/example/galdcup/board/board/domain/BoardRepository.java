@@ -15,6 +15,10 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
     @Query("SELECT b FROM Board b WHERE b.id = :id")
     Optional<Board> lockForModeration(@Param("id") Long id);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM Board b WHERE b.id = :id")
+    Optional<Board> lockForVoteCreation(@Param("id") Long id);
+
     List<Board> findByStatus(Board.Status status);
     Page<Board> findByStatus(Board.Status status, Pageable pageable);
 
