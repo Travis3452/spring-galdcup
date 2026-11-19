@@ -236,7 +236,11 @@ public class PostService {
         PostReaction reaction = PostReaction.create(post, user, type);
         postReactionRepository.save(reaction);
 
-        post.addReaction(reaction);
+        if (type == PostReaction.ReactionType.LIKE) {
+            postRepository.incrementLikeCount(postId);
+        } else {
+            postRepository.incrementDislikeCount(postId);
+        }
         eventPublisher.publishEvent(new PostChangedEvent(post.getBoard().getId(), postId));
     }
 

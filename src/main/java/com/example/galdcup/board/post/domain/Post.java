@@ -12,6 +12,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -22,6 +23,7 @@ import java.util.List;
  * 게시글 정보 엔티티
  */
 @Entity
+@DynamicUpdate
 @Table(
         name = "posts",
         indexes = {
@@ -145,14 +147,4 @@ public class Post {
         this.updatedAt = OffsetDateTime.now(ZoneId.of("Asia/Seoul"));
     }
 
-    /**
-     * 게시글 좋아요/싫어요
-     */
-    public void addReaction(PostReaction reaction) {
-        if (reaction.getType() == PostReaction.ReactionType.LIKE) {
-            this.likeCount++;
-        } else {
-            this.dislikeCount++;
-        }
-    }
 }

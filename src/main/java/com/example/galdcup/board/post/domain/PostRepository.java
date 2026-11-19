@@ -73,4 +73,12 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     @Modifying
     @Query("UPDATE Post post SET post.viewCount = post.viewCount + :views WHERE post.id = :id")
     void incrementViewCount(@Param("id") Long id, @Param("views") long views);
+
+    @Modifying
+    @Query("UPDATE Post p SET p.likeCount = p.likeCount + 1 WHERE p.id = :id")
+    int incrementLikeCount(@Param("id") Long id);
+
+    @Modifying
+    @Query("UPDATE Post p SET p.dislikeCount = p.dislikeCount + 1 WHERE p.id = :id")
+    int incrementDislikeCount(@Param("id") Long id);
 }
