@@ -61,7 +61,7 @@ public class PostRedisManager {
      * 게시글 상세 캐시 저장
      */
     public void savePostDetail(PostDto postDto) {
-        String key = POST_KEY_PREFIX + postDto.id();
+        String key = DETAIL_KEY_PREFIX + postDto.id();
         redisTemplate.opsForValue().set(key, postDto, DETAIL_TTL);
     }
 
