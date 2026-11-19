@@ -104,7 +104,7 @@ class UserAiAgentCommentTests {
         var redis = mock(com.example.galdcup.userAiAgent.redis.UserAiAgentRedisManager.class);
         when(encryption.decrypt(any())).thenReturn("unused");
         when(agents.findByIdForCommentUpdate(9L)).thenReturn(Optional.of(agent));
-        var executionService = new UserAiAgentExecutionService(encryption, redis, executor);
+        var executionService = new UserAiAgentExecutionService(encryption, redis, executor, agents);
         executionService.execute(agent);
         verify(redis).setCooldown(9L, 1800L);
         verify(redis, never()).setCooldown(9L, 300L);
