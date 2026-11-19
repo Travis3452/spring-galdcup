@@ -3,12 +3,17 @@ package com.example.galdcup.board.board.redis;
 import com.example.galdcup.board.board.response.BoardDetailResponse;
 import com.example.galdcup.board.board.response.BoardDto;
 import com.example.galdcup.board.board.response.BoardListResponse;
+import com.example.galdcup.common.redis.CachedPageResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -22,12 +27,14 @@ import java.util.Set;
 public class BoardRedisManager {
 
     private final RedisTemplate<String, Object> redisTemplate;
+    private final StringRedisTemplate stringRedisTemplate;
 
     /** Redis 키 구분자 */
     private static final String KEY_PREFIX = "galdcup:boards:";
     private static final String DETAIL_KEY = KEY_PREFIX + "detail:";
     private static final String LIST_KEY = KEY_PREFIX + "list:";
     private static final String BOARD_VIEWS_KEY = KEY_PREFIX + "views";
+    private static final String LATEST_VERSION_KEY = LIST_KEY + "latest:version";
 
     /** Redis 데이터 유효 기간 */
     private static final Duration DETAIL_TTL = Duration.ofMinutes(5);
@@ -38,15 +45,29 @@ public class BoardRedisManager {
         return Optional.ofNullable(cached).map(BoardListResponse::getBoardDtos);
     }
 
-    public void saveBoardList(String type, List<BoardDto> boards) {
-        if (boards != null && !boards.isEmpty()) {
-            redisTemplate.opsForValue().set(LIST_KEY + type, new BoardListResponse(boards), LIST_TTL);
-        }
+    public String getLatestVersion() {
+        String version = stringRedisTemplate.opsForValue().get(LATEST_VERSION_KEY);
+        return version == null ? "0" : version;
+    }
+
+    public Optional<CachedPageResponse<BoardDto>> getLatestPage(String version, Pageable pageable) {
+        return Optional.ofNullable((CachedPageResponse<BoardDto>) redisTemplate.opsForValue()
+                .get(latestPageKey(version, pageable)));
+    }
+
+    public void saveLatestPage(String version, Pageable pageable, CachedPageResponse<BoardDto> page) {
+        redisTemplate.opsForValue().set(latestPageKey(version, pageable), page, LIST_TTL);
+    }
+
+    private String latestPageKey(String version, Pageable pageable) {
+        String sort = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(pageable.getSort().toString().getBytes(StandardCharsets.UTF_8));
+        return LIST_KEY + "latest:v:" + version + ":s:" + pageable.getPageSize() + ":sort:" + sort;
     }
 
     /** 최신순 목록 캐시를 일괄 삭제합니다. */
     public void deleteBoardListCache() {
-        redisTemplate.delete(LIST_KEY + "latest");
+        stringRedisTemplate.opsForValue().increment(LATEST_VERSION_KEY);
     }
 
     public Optional<BoardDetailResponse> getBoardDetail(Long boardId) {

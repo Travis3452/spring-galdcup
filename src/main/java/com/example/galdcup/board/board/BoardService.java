@@ -8,13 +8,13 @@ import com.example.galdcup.board.board.request.BoardRequest;
 import com.example.galdcup.board.board.response.BoardDetailResponse;
 import com.example.galdcup.board.board.response.BoardDto;
 import com.example.galdcup.board.board.validator.BoardValidator;
+import com.example.galdcup.common.redis.CachedPageResponse;
 import com.example.galdcup.user.domain.User;
 import com.example.galdcup.user.validator.UserValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,13 +40,14 @@ public class BoardService {
     @Transactional(readOnly = true)
     public Page<BoardDto> findAll(Pageable pageable) {
         if (pageable.getPageNumber() == 0) {
-            return boardRedisManager.getBoardList("latest")
-                    .map(list -> new PageImpl<>(list, pageable, list.size()))
+            String version = boardRedisManager.getLatestVersion();
+            return boardRedisManager.getLatestPage(version, pageable)
+                    .map(page -> page.toPage(pageable))
                     .orElseGet(() -> {
-                        Page<Board> boards = boardRepository.findByStatus(Board.Status.OPEN, pageable);
-                        List<BoardDto> dtoList = boards.getContent().stream().map(BoardDto::from).toList();
-                        boardRedisManager.saveBoardList("latest", dtoList);
-                        return new PageImpl<>(dtoList, pageable, boards.getTotalElements());
+                        Page<BoardDto> page = boardRepository.findByStatus(Board.Status.OPEN, pageable)
+                                .map(BoardDto::from);
+                        boardRedisManager.saveLatestPage(version, pageable, CachedPageResponse.of(page));
+                        return page;
                     });
         }
         return boardRepository.findByStatus(Board.Status.OPEN, pageable).map(BoardDto::from);
@@ -103,6 +104,7 @@ public class BoardService {
         board.setDefaultCategories();
 
         boardRepository.save(board);
+        eventPublisher.publishEvent(new BoardChangedEvent(board.getId()));
 
         return BoardDto.from(board);
     }
