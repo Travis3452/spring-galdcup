@@ -43,9 +43,10 @@ public interface VoteSessionApi {
             @Parameter(description = "투표 세션 ID") @PathVariable Long voteSessionId,
             @Parameter(hidden = true) @AuthenticationPrincipal CustomUserDetails principal);
 
-    @Operation(summary = "[AI 추천] 갈드컵 주제 추천", description = "Gemini AI가 게시판의 성격과 트렌드를 분석하여 흥미로운 투표 주제와 선택지를 추천합니다.")
+    @Operation(summary = "[AI 추천] 갈드컵 주제 추천", description = "해당 게시판의 주 관리자만 투표 주제와 선택지를 추천받을 수 있습니다.")
     ResponseEntity<VoteSessionContextResponse> recommendVoteSession(
-            @Parameter(description = "게시판 ID") @PathVariable Long boardId);
+            @Parameter(description = "게시판 ID") @PathVariable Long boardId,
+            @Parameter(hidden = true) @AuthenticationPrincipal CustomUserDetails principal);
 
     @Operation(summary = "[AI 분석] 저장된 여론 데이터 조회", description = "이미 분석되어 캐싱된 실시간 여론(지지율 등) 데이터를 가져옵니다.")
     ResponseEntity<OpinionAnalysisResponse> getOpinionAnalysis(

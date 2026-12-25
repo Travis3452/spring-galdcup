@@ -16,10 +16,17 @@ import static org.mockito.Mockito.*;
 class VoteSessionControllerTests {
 
     private final VoteService votes = mock(VoteService.class);
+    private final GeminiService gemini = mock(GeminiService.class);
     private final VoteSessionController controller = new VoteSessionController(
-            mock(VoteSessionService.class), votes, mock(GeminiService.class), mock(OpinionAnalysisService.class));
+            mock(VoteSessionService.class), votes, gemini, mock(OpinionAnalysisService.class));
     private final CustomUserDetails user = new CustomUserDetails(
             User.builder().id(7L).role(User.Role.USER).build());
+
+    @Test
+    void recommendationUsesTheAuthenticatedUserAndBoardInThePath() {
+        controller.recommendVoteSession(10L, user);
+        verify(gemini).getRecommendation(10L, 7L);
+    }
 
     @Test
     void bodyCannotOverrideSessionInRequestPath() {

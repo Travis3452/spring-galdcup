@@ -87,9 +87,11 @@ public class VoteSessionController implements VoteSessionApi {
      * [AI 추천] 게시판 성격에 맞는 갈드컵 주제 및 선택지 추천
      */
     @RateLimit(type = RateLimitType.EXTERNAL)
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/recommend")
-    public ResponseEntity<VoteSessionContextResponse> recommendVoteSession(@PathVariable Long boardId) {
-        VoteSessionContextResponse recommendation = geminiService.getRecommendation(boardId);
+    public ResponseEntity<VoteSessionContextResponse> recommendVoteSession(
+            @PathVariable Long boardId, @AuthenticationPrincipal CustomUserDetails principal) {
+        VoteSessionContextResponse recommendation = geminiService.getRecommendation(boardId, principal.getId());
 
         return ResponseEntity.ok(recommendation);
     }

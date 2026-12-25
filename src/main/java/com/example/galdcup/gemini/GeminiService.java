@@ -34,8 +34,8 @@ public class GeminiService {
     /**
      * 게시판 주제와 설명을 바탕으로 AI가 기획한 갈드컵 투표 세션 추천
      */
-    public VoteSessionContextResponse getRecommendation(Long boardId) {
-        Board board = boardValidator.findByIdOrThrow(boardId);
+    public VoteSessionContextResponse getRecommendation(Long boardId, Long userId) {
+        Board board = boardValidator.requireBoardManagerAccess(boardId, userId);
 
         String prompt = promptTemplates.render("vote-recommendation", Map.of(
                 "seed", String.valueOf(LocalDateTime.now()),
