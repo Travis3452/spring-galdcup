@@ -21,7 +21,7 @@ class SignupRecordingTests {
         UserRepository users = mock(UserRepository.class);
         SignupEventRepository events = mock(SignupEventRepository.class);
         UserNicknameGenerator names = mock(UserNicknameGenerator.class);
-        UserService service = new UserService(users, null, null, null, null, names, new SignupEventService(events));
+        UserService service = new UserService(users, null, null, null, null, names, new SignupEventService(events), null);
         when(users.findByOauthId("new-account")).thenReturn(Optional.empty());
         when(names.generate()).thenReturn("새회원");
         when(users.save(any())).thenAnswer(call -> call.getArgument(0));

@@ -1,5 +1,6 @@
 package com.example.galdcup.user;
 
+import com.example.galdcup.auth.redis.RefreshTokenRedisManager;
 import com.example.galdcup.board.policy.BoardPolicyService;
 import com.example.galdcup.statistics.signup.SignupEventService;
 import com.example.galdcup.user.domain.User;
@@ -30,6 +31,7 @@ public class UserService {
     private final RoleRequestValidator roleRequestValidator;
     private final UserNicknameGenerator nicknameGenerator;
     private final SignupEventService signupEventService;
+    private final RefreshTokenRedisManager sessions;
 
     /**
      * OAuth 정보를 바탕으로 유저를 조회하거나 새로 생성 (회원가입/로그인)
@@ -97,6 +99,7 @@ public class UserService {
         boardPolicyService.releaseManagerOnWithdrawal(user.getId());
 
         userRepository.delete(user);
+        sessions.revokeAll(id);
     }
 
     // ==========================================
@@ -143,6 +146,7 @@ public class UserService {
         roleRequestValidator.validatePendingStatus(roleRequest);
 
         roleRequest.approve();
+        sessions.revokeAll(roleRequest.getApplicant().getId());
     }
 
     /**

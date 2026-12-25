@@ -18,16 +18,16 @@ class JwtTokenProviderTests {
 
     private static final String SECRET = "test-only-signing-key-0123456789abcdef0123456789abcdef0123456789";
     private final SecretKey signingKey = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
-    private final JwtTokenProvider provider = new JwtTokenProvider(SECRET, 3600000L, 7);
+    private final JwtTokenProvider provider = new JwtTokenProvider(SECRET, 3600000L, 7, TestSessions.active());
 
     @Test
     void issuedTokensHaveDistinctPurposes() {
-        String accessToken = provider.createAccessToken(1L, List.of("ADMIN"));
-        String refreshToken = provider.createRefreshToken(1L);
+        String accessToken = provider.createAccessToken(1L, List.of("ADMIN"), "test-session");
+        String refreshToken = provider.createRefreshToken(1L, "test-session");
 
         assertEquals("access", claims(accessToken).get("token_use", String.class));
         assertEquals("refresh", claims(refreshToken).get("token_use", String.class));
-        assertEquals(1L, provider.getUserIdFromRefreshToken(refreshToken));
+        assertEquals(1L, provider.getRefreshSession(refreshToken).userId());
 
         var authentication = provider.getAccessAuthentication(accessToken);
         assertEquals("1", authentication.getName());
@@ -38,16 +38,16 @@ class JwtTokenProviderTests {
 
     @Test
     void refreshTokenCannotAuthenticateApiRequests() {
-        String token = provider.createRefreshToken(1L);
+        String token = provider.createRefreshToken(1L, "test-session");
 
         assertThrows(JwtException.class, () -> provider.getAccessAuthentication(token));
     }
 
     @Test
     void accessTokenCannotRefreshASession() {
-        String token = provider.createAccessToken(1L, List.of("USER"));
+        String token = provider.createAccessToken(1L, List.of("USER"), "test-session");
 
-        assertThrows(BadCredentialsException.class, () -> provider.getUserIdFromRefreshToken(token));
+        assertThrows(BadCredentialsException.class, () -> provider.getRefreshSession(token));
     }
 
     @Test
@@ -55,7 +55,7 @@ class JwtTokenProviderTests {
         String token = signedToken(null, List.of("ADMIN"), "1", futureExpiration());
 
         assertThrows(JwtException.class, () -> provider.getAccessAuthentication(token));
-        assertThrows(BadCredentialsException.class, () -> provider.getUserIdFromRefreshToken(token));
+        assertThrows(BadCredentialsException.class, () -> provider.getRefreshSession(token));
     }
 
     @Test
@@ -65,7 +65,7 @@ class JwtTokenProviderTests {
         String refresh = signedToken("refresh", null, "1", expired);
 
         assertThrows(JwtException.class, () -> provider.getAccessAuthentication(access));
-        assertThrows(BadCredentialsException.class, () -> provider.getUserIdFromRefreshToken(refresh));
+        assertThrows(BadCredentialsException.class, () -> provider.getRefreshSession(refresh));
     }
 
     @Test
@@ -74,7 +74,7 @@ class JwtTokenProviderTests {
         String refresh = signedToken("refresh", null, "1", null);
 
         assertThrows(JwtException.class, () -> provider.getAccessAuthentication(access));
-        assertThrows(BadCredentialsException.class, () -> provider.getUserIdFromRefreshToken(refresh));
+        assertThrows(BadCredentialsException.class, () -> provider.getRefreshSession(refresh));
     }
 
     @Test
@@ -98,19 +98,19 @@ class JwtTokenProviderTests {
             String access = signedToken("access", List.of("USER"), subject, futureExpiration());
             String refresh = signedToken("refresh", null, subject, futureExpiration());
             assertThrows(JwtException.class, () -> provider.getAccessAuthentication(access));
-            assertThrows(BadCredentialsException.class, () -> provider.getUserIdFromRefreshToken(refresh));
+            assertThrows(BadCredentialsException.class, () -> provider.getRefreshSession(refresh));
         }
     }
 
     @Test
     void tokensSignedWithAnotherKeyAreRejected() {
         JwtTokenProvider otherProvider = new JwtTokenProvider(
-                "other-test-signing-key-0123456789abcdef0123456789abcdef0123456789", 3600000L, 7);
-        String access = otherProvider.createAccessToken(1L, List.of("ADMIN"));
-        String refresh = otherProvider.createRefreshToken(1L);
+                "other-test-signing-key-0123456789abcdef0123456789abcdef0123456789", 3600000L, 7, TestSessions.active());
+        String access = otherProvider.createAccessToken(1L, List.of("ADMIN"), "test-session");
+        String refresh = otherProvider.createRefreshToken(1L, "test-session");
 
         assertThrows(JwtException.class, () -> provider.getAccessAuthentication(access));
-        assertThrows(BadCredentialsException.class, () -> provider.getUserIdFromRefreshToken(refresh));
+        assertThrows(BadCredentialsException.class, () -> provider.getRefreshSession(refresh));
     }
 
     @Test
@@ -119,7 +119,7 @@ class JwtTokenProviderTests {
             RuntimeException failure = assertThrows(RuntimeException.class,
                     () -> provider.getAccessAuthentication(token));
             assertTrue(failure instanceof JwtException || failure instanceof IllegalArgumentException);
-            assertThrows(BadCredentialsException.class, () -> provider.getUserIdFromRefreshToken(token));
+            assertThrows(BadCredentialsException.class, () -> provider.getRefreshSession(token));
         }
     }
 

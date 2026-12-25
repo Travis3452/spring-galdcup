@@ -66,9 +66,9 @@ class MonitoringIntegrationTests {
         String path = "/api/admin/statistics";
         assertEquals(401, send(apiPort, "GET", path, null).statusCode());
         for (String role : List.of("USER", "MANAGER")) {
-            assertEquals(403, send(apiPort, "GET", path, tokens.createAccessToken(9L, List.of(role))).statusCode());
+            assertEquals(403, send(apiPort, "GET", path, tokens.createAccessToken(9L, List.of(role), "test-session")).statusCode());
         }
-        String admin = tokens.createAccessToken(1L, List.of("ADMIN"));
+        String admin = tokens.createAccessToken(1L, List.of("ADMIN"), "test-session");
         var result = send(apiPort, "GET", path + "?days=7", admin);
         assertEquals(200, result.statusCode());
         assertEquals("no-store", result.headers().firstValue("cache-control").orElse(""));
@@ -83,10 +83,10 @@ class MonitoringIntegrationTests {
             assertEquals(400, send(apiPort, "GET", path + "?days=" + invalid, admin).statusCode());
         }
         assertEquals(401, send(apiPort, "POST", "/api/activity", null).statusCode());
-        assertEquals(401, send(apiPort, "POST", "/api/activity", tokens.createRefreshToken(9L)).statusCode());
+        assertEquals(401, send(apiPort, "POST", "/api/activity", tokens.createRefreshToken(9L, "test-session")).statusCode());
         for (String role : List.of("USER", "MANAGER", "ADMIN")) {
             assertEquals(204, send(apiPort, "POST", "/api/activity?userId=999&day=1900-01-01",
-                    tokens.createAccessToken(9L, List.of(role))).statusCode());
+                    tokens.createAccessToken(9L, List.of(role), "test-session")).statusCode());
         }
         org.mockito.Mockito.verify(writer, org.mockito.Mockito.times(3)).recordDailyActivityIfAbsent(
                 org.mockito.ArgumentMatchers.eq(9L), org.mockito.ArgumentMatchers.any(java.time.LocalDate.class));
@@ -95,19 +95,19 @@ class MonitoringIntegrationTests {
 
     @Test
     void monitoringDashboardRequiresAdminForEveryEndpoint() throws Exception {
-        String admin = tokens.createAccessToken(1L, List.of("ADMIN"));
+        String admin = tokens.createAccessToken(1L, List.of("ADMIN"), "test-session");
         for (String path : List.of("/api/admin/monitoring", "/api/admin/monitoring/health",
                 "/api/admin/monitoring/api", "/api/admin/monitoring/redis", "/api/admin/monitoring/alerts")) {
             assertEquals(401, send(apiPort, "GET", path, null).statusCode(), path);
             for (String role : List.of("USER", "MANAGER")) {
                 assertEquals(403, send(apiPort, "GET", path,
-                        tokens.createAccessToken(2L, List.of(role))).statusCode(), path + role);
+                        tokens.createAccessToken(2L, List.of(role), "test-session")).statusCode(), path + role);
             }
             var response = send(apiPort, "GET", path, admin);
             assertEquals(200, response.statusCode(), path);
             assertEquals("no-store", response.headers().firstValue("cache-control").orElse(""));
         }
-        assertEquals(401, send(apiPort, "GET", "/api/admin/monitoring", tokens.createRefreshToken(1L)).statusCode());
+        assertEquals(401, send(apiPort, "GET", "/api/admin/monitoring", tokens.createRefreshToken(1L, "test-session")).statusCode());
         assertEquals(400, send(apiPort, "GET", "/api/admin/monitoring?range=365d", admin).statusCode());
     }
 
@@ -142,7 +142,7 @@ class MonitoringIntegrationTests {
 
     @Test
     void apiPortNeverServesMetricsEvenWithAdminTokenOrForwardedHeaders() throws Exception {
-        String admin = tokens.createAccessToken(1L, List.of("ADMIN"));
+        String admin = tokens.createAccessToken(1L, List.of("ADMIN"), "test-session");
         for (String path : List.of("/actuator/prometheus", "/actuator/health", "/actuator/env")) {
             assertTrue(send(apiPort, "GET", path, null).statusCode() >= 400, path);
             assertEquals(403, send(apiPort, "GET", path, admin).statusCode(), path);
@@ -159,8 +159,8 @@ class MonitoringIntegrationTests {
         assertEquals(200, send(apiPort, "GET", "/api/monitoring-test/1", null).statusCode());
         assertEquals(401, send(apiPort, "POST", "/api/monitoring-test/1", null).statusCode());
         assertEquals(200, send(apiPort, "POST", "/api/monitoring-test/1",
-                tokens.createAccessToken(7L, List.of("USER"))).statusCode());
-        assertEquals(401, send(apiPort, "POST", "/api/monitoring-test/1", tokens.createRefreshToken(7L)).statusCode());
+                tokens.createAccessToken(7L, List.of("USER"), "test-session")).statusCode());
+        assertEquals(401, send(apiPort, "POST", "/api/monitoring-test/1", tokens.createRefreshToken(7L, "test-session")).statusCode());
         assertEquals(401, send(apiPort, "POST", "/api/monitoring-test/1", "malformed.jwt").statusCode());
     }
 
@@ -210,6 +210,11 @@ class MonitoringIntegrationTests {
             com.example.galdcup.statistics.activity.ActivityService.class,
             com.example.galdcup.common.exception.GlobalExceptionHandler.class})
     static class TestApplication {
+        @org.springframework.context.annotation.Bean
+        com.example.galdcup.auth.redis.RefreshTokenRedisManager sessions() {
+            return com.example.galdcup.common.security.TestSessions.active();
+        }
+
         @org.springframework.context.annotation.Bean
         com.example.galdcup.statistics.domain.StatisticsRepository statisticsRepository() {
             var repo = org.mockito.Mockito.mock(com.example.galdcup.statistics.domain.StatisticsRepository.class);

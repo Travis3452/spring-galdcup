@@ -1,5 +1,6 @@
 package com.example.galdcup.common.security;
 
+import com.example.galdcup.auth.redis.RefreshTokenRedisManager;
 import com.example.galdcup.user.domain.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -15,6 +16,7 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
+import java.util.UUID;
 
 @Component
 public class JwtTokenProvider {
@@ -26,10 +28,13 @@ public class JwtTokenProvider {
     private final SecretKey secretKey;
     private final long expirationMillis;
     private final int refreshExpDays;
+    private final RefreshTokenRedisManager sessions;
 
     public JwtTokenProvider(@Value("${jwt.secret}") String secret,
                             @Value("${jwt.expiration}") long expirationMillis,
-                            @Value("${jwt.refresh-expiration-days}") int refreshExpDays) {
+                            @Value("${jwt.refresh-expiration-days}") int refreshExpDays,
+                            RefreshTokenRedisManager sessions) {
+        this.sessions = sessions;
         this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMillis = expirationMillis;
         this.refreshExpDays = refreshExpDays;
@@ -38,9 +43,10 @@ public class JwtTokenProvider {
     /**
      * AccessToken 생성
      */
-    public String createAccessToken(Long userId, List<String> roles) {
+    public String createAccessToken(Long userId, List<String> roles, String sessionId) {
         return Jwts.builder()
                 .subject(userId.toString())
+                .claim("sid", sessionId)
                 .claim(TOKEN_USE, ACCESS)
                 .claim("roles", roles)
                 .issuedAt(new Date())
@@ -52,10 +58,12 @@ public class JwtTokenProvider {
     /**
      * RefreshToken 생성
      */
-    public String createRefreshToken(Long userId) {
+    public String createRefreshToken(Long userId, String sessionId) {
         long refreshMillis = System.currentTimeMillis() + (refreshExpDays * 24L * 60L * 60L * 1000L);
         return Jwts.builder()
                 .subject(userId.toString())
+                .id(UUID.randomUUID().toString())
+                .claim("sid", sessionId)
                 .claim(TOKEN_USE, REFRESH)
                 .issuedAt(new Date())
                 .expiration(new Date(refreshMillis))
@@ -87,7 +95,11 @@ public class JwtTokenProvider {
                 .role(role)
                 .build();
 
-        CustomUserDetails userDetails = new CustomUserDetails(dummyUser);
+        String sessionId = claims.get("sid", String.class);
+        if (sessionId == null || sessionId.isBlank() || !sessions.isActive(userId, sessionId)) {
+            throw new JwtException("종료된 로그인 세션입니다.");
+        }
+        CustomUserDetails userDetails = new CustomUserDetails(dummyUser, sessionId);
 
         return new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
     }
@@ -115,13 +127,20 @@ public class JwtTokenProvider {
     /**
      * RefreshToken만 허용하며 인증 실패는 401 처리 대상 예외로 변환
      */
-    public Long getUserIdFromRefreshToken(String token) {
+    public RefreshSession getRefreshSession(String token) {
         try {
-            return getUserId(parseClaims(token, REFRESH));
+            Claims claims = parseClaims(token, REFRESH);
+            String sessionId = claims.get("sid", String.class);
+            if (sessionId == null || sessionId.isBlank()) {
+                throw new JwtException("세션 정보가 없는 리프레시 토큰입니다.");
+            }
+            return new RefreshSession(getUserId(claims), sessionId);
         } catch (JwtException | IllegalArgumentException e) {
             throw new BadCredentialsException("유효하지 않은 리프레시 토큰입니다.", e);
         }
     }
+
+    public record RefreshSession(Long userId, String sessionId) {}
 
     private Long getUserId(Claims claims) {
         try {

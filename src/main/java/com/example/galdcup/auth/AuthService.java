@@ -3,15 +3,18 @@ package com.example.galdcup.auth;
 import com.example.galdcup.auth.redis.RefreshTokenRedisManager;
 import com.example.galdcup.auth.response.AuthDto;
 import com.example.galdcup.common.client.GoogleOAuthClient;
+import com.example.galdcup.common.security.CustomUserDetails;
 import com.example.galdcup.common.security.JwtTokenProvider;
 import com.example.galdcup.user.UserService;
 import com.example.galdcup.user.domain.User;
 import com.example.galdcup.user.validator.UserValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
 
-import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -38,45 +41,43 @@ public class AuthService {
         return createTokens(user);
     }
 
-    /**
-     * 로그인/갱신 시 토큰 발급 및 Redis 저장
-     */
     public AuthDto createTokens(User user) {
-        String refreshTokenStr = jwtTokenProvider.createRefreshToken(user.getId());
-        String accessToken = jwtTokenProvider.createAccessToken(
-                user.getId(),
-                Collections.singletonList(user.getRole().name())
-        );
-
-        long ttlSeconds = jwtTokenProvider.getRefreshTokenTTLSeconds();
-        refreshTokenRedisManager.saveRefreshToken(user.getId(), refreshTokenStr, ttlSeconds);
-
-        return AuthDto.from(
-                user,
-                accessToken,
-                refreshTokenStr,
-                ttlSeconds
-        );
+        String sessionId = UUID.randomUUID().toString();
+        AuthDto result = issueTokens(user, sessionId);
+        refreshTokenRedisManager.saveRefreshToken(user.getId(), sessionId,
+                result.refreshToken(), result.refreshTokenMaxAge());
+        return result;
     }
 
-    /**
-     * 리프레시 토큰을 갱신합니다. 기존 토큰을 삭제한 후 새 토큰을 발급합니다.(RTR 전략)
-     */
-    public AuthDto refreshTokens(String refreshTokenStr) {
-        Long userId = jwtTokenProvider.getUserIdFromRefreshToken(refreshTokenStr);
-        refreshTokenRedisManager.validateRefreshToken(userId, refreshTokenStr);
-        User user = userValidator.findByIdOrThrow(userId);
-
-        refreshTokenRedisManager.deleteRefreshToken(user.getId());
-
-        return createTokens(user);
+    private AuthDto issueTokens(User user, String sessionId) {
+        String refresh = jwtTokenProvider.createRefreshToken(user.getId(), sessionId);
+        String access = jwtTokenProvider.createAccessToken(user.getId(), List.of(user.getRole().name()), sessionId);
+        return AuthDto.from(user, access, refresh, jwtTokenProvider.getRefreshTokenTTLSeconds());
     }
 
-    /**
-     * 로그아웃 시 토큰 삭제
-     */
-    public void deleteRefreshTokens(Long userId) {
-        refreshTokenRedisManager.deleteRefreshToken(userId);
+    public AuthDto refreshTokens(String token) {
+        var session = jwtTokenProvider.getRefreshSession(token);
+        refreshTokenRedisManager.validateRefreshToken(session.userId(), session.sessionId(), token);
+        User user = userValidator.findByIdOrThrow(session.userId());
+        AuthDto result = issueTokens(user, session.sessionId());
+        refreshTokenRedisManager.rotate(user.getId(), session.sessionId(), token,
+                result.refreshToken(), result.refreshTokenMaxAge());
+        return result;
+    }
+
+    public void logout(CustomUserDetails user, String refreshToken) {
+        if (user != null && user.getSessionId() != null) {
+            refreshTokenRedisManager.logout(user.getId(), user.getSessionId());
+            return;
+        }
+        if (refreshToken == null) return;
+
+        try {
+            var session = jwtTokenProvider.getRefreshSession(refreshToken);
+            refreshTokenRedisManager.logout(session.userId(), session.sessionId());
+        } catch (BadCredentialsException ignored) {
+            // 만료되거나 잘못된 쿠키도 브라우저에서는 제거한다.
+        }
     }
 
     /**

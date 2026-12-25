@@ -17,13 +17,13 @@ import static org.mockito.Mockito.mock;
 class StompHandlerTests {
 
     private final JwtTokenProvider provider = new JwtTokenProvider(
-            "test-only-signing-key-0123456789abcdef0123456789abcdef0123456789", 3600000L, 7);
+            "test-only-signing-key-0123456789abcdef0123456789abcdef0123456789", 3600000L, 7, TestSessions.active());
     private final StompHandler handler = new StompHandler(provider);
     private final MessageChannel channel = mock(MessageChannel.class);
 
     @Test
     void accessTokenAuthenticatesConnection() {
-        Message<byte[]> message = connect(provider.createAccessToken(1L, List.of("USER")));
+        Message<byte[]> message = connect(provider.createAccessToken(1L, List.of("USER"), "test-session"));
 
         handler.preSend(message, channel);
 
@@ -34,8 +34,14 @@ class StompHandlerTests {
     }
 
     @Test
+    void loggedOutSessionCannotReconnect() {
+        var message = connect(provider.createAccessToken(1L, List.of("USER"), "revoked"));
+        assertThrows(AccessDeniedException.class, () -> handler.preSend(message, channel));
+    }
+
+    @Test
     void refreshTokenCannotAuthenticateConnection() {
-        Message<byte[]> message = connect(provider.createRefreshToken(1L));
+        Message<byte[]> message = connect(provider.createRefreshToken(1L, "test-session"));
 
         assertThrows(AccessDeniedException.class, () -> handler.preSend(message, channel));
     }

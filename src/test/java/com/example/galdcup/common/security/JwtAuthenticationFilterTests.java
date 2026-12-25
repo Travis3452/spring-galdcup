@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class JwtAuthenticationFilterTests {
 
     private final JwtTokenProvider provider = new JwtTokenProvider(
-            "test-only-signing-key-0123456789abcdef0123456789abcdef0123456789", 3600000L, 7);
+            "test-only-signing-key-0123456789abcdef0123456789abcdef0123456789", 3600000L, 7, TestSessions.active());
     private final JwtAuthenticationFilter filter = new JwtAuthenticationFilter(provider);
 
     @AfterEach
@@ -24,14 +24,20 @@ class JwtAuthenticationFilterTests {
 
     @Test
     void accessTokenAuthenticatesRequest() throws Exception {
-        sendRequest(provider.createAccessToken(1L, List.of("USER")));
+        sendRequest(provider.createAccessToken(1L, List.of("USER"), "test-session"));
 
         assertEquals("1", SecurityContextHolder.getContext().getAuthentication().getName());
     }
 
     @Test
+    void loggedOutSessionCannotAuthenticateRequests() throws Exception {
+        sendRequest(provider.createAccessToken(1L, List.of("ADMIN"), "revoked"));
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @Test
     void refreshTokenCannotPopulateSecurityContext() throws Exception {
-        sendRequest(provider.createRefreshToken(1L));
+        sendRequest(provider.createRefreshToken(1L, "test-session"));
 
         assertNull(SecurityContextHolder.getContext().getAuthentication());
     }

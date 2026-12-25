@@ -61,10 +61,9 @@ public class AuthController implements AuthApi {
      * 로그아웃
      */
     @DeleteMapping("/logout")
-    public ResponseEntity<Void> logout(@AuthenticationPrincipal CustomUserDetails user) {
-        if (user != null) {
-            authService.deleteRefreshTokens(user.getId());
-        }
+    public ResponseEntity<Void> logout(@AuthenticationPrincipal CustomUserDetails user,
+                                       @CookieValue(value = "refreshToken", required = false) String refreshToken) {
+        authService.logout(user, refreshToken);
 
         ResponseCookie refreshCookie = createCookie("refreshToken", "", 0);
 

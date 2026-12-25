@@ -27,6 +27,7 @@ public interface AuthApi {
 
     @Operation(summary = "로그아웃", description = "기존에 발급된 리프레시 토큰과 액세스 토큰을 즉시 만료합니다.")
     ResponseEntity<Void> logout(
-            @Parameter(hidden = true) @AuthenticationPrincipal CustomUserDetails user
+            @Parameter(hidden = true) @AuthenticationPrincipal CustomUserDetails user,
+            @Parameter(hidden = true) @CookieValue(value = "refreshToken", required = false) String refreshToken
     );
 }

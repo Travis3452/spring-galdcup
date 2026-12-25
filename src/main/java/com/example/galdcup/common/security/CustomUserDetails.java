@@ -13,9 +13,15 @@ import java.util.List;
 public class CustomUserDetails implements UserDetails {
 
     private final User user;
+    private final String sessionId;
 
     public CustomUserDetails(User user) {
+        this(user, null);
+    }
+
+    public CustomUserDetails(User user, String sessionId) {
         this.user = user;
+        this.sessionId = sessionId;
     }
 
     public Long getId() {
