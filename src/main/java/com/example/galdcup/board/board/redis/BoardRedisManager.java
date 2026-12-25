@@ -6,7 +6,7 @@ import com.example.galdcup.board.board.response.BoardListResponse;
 import com.example.galdcup.common.redis.CachedPageResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.redis.core.RedisTemplate;
+import com.example.galdcup.common.redis.RedisJsonCache;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
@@ -26,7 +26,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class BoardRedisManager {
 
-    private final RedisTemplate<String, Object> redisTemplate;
+    private final RedisJsonCache cache;
     private final StringRedisTemplate stringRedisTemplate;
 
     /** Redis 키 구분자 */
@@ -41,8 +41,7 @@ public class BoardRedisManager {
     private static final Duration LIST_TTL = Duration.ofMinutes(10);
 
     public Optional<List<BoardDto>> getBoardList(String type) {
-        BoardListResponse cached = (BoardListResponse) redisTemplate.opsForValue().get(LIST_KEY + type);
-        return Optional.ofNullable(cached).map(BoardListResponse::getBoardDtos);
+        return cache.get(LIST_KEY + type, BoardListResponse.class).map(BoardListResponse::getBoardDtos);
     }
 
     public String getLatestVersion() {
@@ -51,12 +50,11 @@ public class BoardRedisManager {
     }
 
     public Optional<CachedPageResponse<BoardDto>> getLatestPage(String version, Pageable pageable) {
-        return Optional.ofNullable((CachedPageResponse<BoardDto>) redisTemplate.opsForValue()
-                .get(latestPageKey(version, pageable)));
+        return cache.getPage(latestPageKey(version, pageable), BoardDto.class);
     }
 
     public void saveLatestPage(String version, Pageable pageable, CachedPageResponse<BoardDto> page) {
-        redisTemplate.opsForValue().set(latestPageKey(version, pageable), page, LIST_TTL);
+        cache.set(latestPageKey(version, pageable), page, LIST_TTL);
     }
 
     private String latestPageKey(String version, Pageable pageable) {
@@ -71,18 +69,17 @@ public class BoardRedisManager {
     }
 
     public Optional<BoardDetailResponse> getBoardDetail(Long boardId) {
-        BoardDetailResponse cached = (BoardDetailResponse) redisTemplate.opsForValue().get(DETAIL_KEY + boardId);
-        return Optional.ofNullable(cached);
+        return cache.get(DETAIL_KEY + boardId, BoardDetailResponse.class);
     }
 
     public void saveBoardDetail(Long boardId, BoardDetailResponse detail) {
         if (detail != null) {
-            redisTemplate.opsForValue().set(DETAIL_KEY + boardId, detail, DETAIL_TTL);
+            cache.set(DETAIL_KEY + boardId, detail, DETAIL_TTL);
         }
     }
 
     public void deleteBoardDetailCache(Long boardId) {
-        redisTemplate.delete(DETAIL_KEY + boardId);
+        cache.delete(DETAIL_KEY + boardId);
     }
 
     /**
@@ -91,8 +88,8 @@ public class BoardRedisManager {
      */
     public void incrementViewCount(Long boardId) {
         try {
-            // ZSet의 score를 1 증가시킴으로써 실시간 순위 반영
-            redisTemplate.opsForZSet().incrementScore(BOARD_VIEWS_KEY, boardId.toString(), 1);
+            // 기존 JSON 문자열 멤버와 같은 형식으로 저장해 배포 전 조회수와 합산한다.
+            stringRedisTemplate.opsForZSet().incrementScore(BOARD_VIEWS_KEY, "\"" + boardId + "\"", 1);
         } catch (Exception e) {
             log.error("게시판 조회수 증가 처리 중 Redis 오류 발생 (ID: {}): {}", boardId, e.getMessage());
         }
@@ -103,7 +100,7 @@ public class BoardRedisManager {
             return List.of();
         }
 
-        Set<Object> members = redisTemplate.opsForZSet()
+        Set<String> members = stringRedisTemplate.opsForZSet()
                 .reverseRange(BOARD_VIEWS_KEY, 0, limit - 1);
 
         if (members == null || members.isEmpty()) {
@@ -111,12 +108,14 @@ public class BoardRedisManager {
         }
 
         return members.stream()
-                .map(value -> Long.valueOf(value.toString()))
+                .map(value -> value.startsWith("\"") && value.endsWith("\"") && value.length() > 2
+                        ? value.substring(1, value.length() - 1) : value)
+                .map(Long::valueOf)
                 .toList();
     }
 
     public void saveRanking(List<BoardDto> boardDtos) {
-        redisTemplate.opsForValue().set(
+        cache.set(
                 LIST_KEY + "ranking",
                 new BoardListResponse(boardDtos),
                 LIST_TTL
@@ -124,6 +123,6 @@ public class BoardRedisManager {
     }
 
     public void resetViewCounts() {
-        redisTemplate.unlink(BOARD_VIEWS_KEY);
+        stringRedisTemplate.unlink(BOARD_VIEWS_KEY);
     }
 }

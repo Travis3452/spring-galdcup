@@ -15,9 +15,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.redis.core.RedisTemplate;
+import com.example.galdcup.common.redis.RedisJsonCache;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 
 import java.util.List;
 import java.util.Optional;
@@ -61,12 +60,9 @@ class BoardPageCacheTests {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void pageKeysDistinguishSizeAndSort() {
-        RedisTemplate<String, Object> template = mock(RedisTemplate.class);
-        ValueOperations<String, Object> values = mock(ValueOperations.class);
-        when(template.opsForValue()).thenReturn(values);
-        var cache = new BoardRedisManager(template, mock(StringRedisTemplate.class));
+        var values = mock(RedisJsonCache.class);
+        var cache = new BoardRedisManager(values, mock(StringRedisTemplate.class));
         var content = new CachedPageResponse<BoardDto>();
 
         cache.saveLatestPage("1", PageRequest.of(0, 10, Sort.by("topic")), content);

@@ -3,7 +3,7 @@ package com.example.galdcup.board.voteSession.redis;
 import com.example.galdcup.board.voteSession.response.VoteSessionDto;
 import com.example.galdcup.common.redis.CachedPageResponse;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.redis.core.RedisTemplate;
+import com.example.galdcup.common.redis.RedisJsonCache;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +17,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class VoteSessionRedisManager {
 
-    private final RedisTemplate<String, Object> redisTemplate;
+    private final RedisJsonCache cache;
     private final StringRedisTemplate stringRedisTemplate;
 
     private static final String KEY_ACTIVE = "galdcup:vote:session:%d:latest";
@@ -34,14 +34,14 @@ public class VoteSessionRedisManager {
     public Optional<CachedPageResponse<VoteSessionDto>> getPastVoteSessions(Long boardId, int page, int size) {
         String version = getPastVersion(boardId);
         String key = String.format(KEY_PAST_PAGE, boardId, version, page, size);
-        return Optional.ofNullable((CachedPageResponse<VoteSessionDto>) redisTemplate.opsForValue().get(key));
+        return cache.getPage(key, VoteSessionDto.class);
     }
 
     /** 전체 페이지 캐시 저장 */
     public void savePastVoteSessions(Long boardId, int pageNumber, int pageSize, CachedPageResponse<VoteSessionDto> data) {
         String version = getPastVersion(boardId);
         String key = String.format(KEY_PAST_PAGE, boardId, version, pageNumber, pageSize);
-        redisTemplate.opsForValue().set(key, data, Duration.ofDays(1));
+        cache.set(key, data, Duration.ofDays(1));
     }
 
     /** 버전 번호를 올려서 기존 모든 페이지 캐시를 무효화 */
@@ -50,14 +50,14 @@ public class VoteSessionRedisManager {
     }
 
     public Optional<VoteSessionDto> getLatestVoteSession(Long boardId) {
-        return Optional.ofNullable((VoteSessionDto) redisTemplate.opsForValue().get(String.format(KEY_ACTIVE, boardId)));
+        return cache.get(String.format(KEY_ACTIVE, boardId), VoteSessionDto.class);
     }
 
     public void saveLatestVoteSession(Long boardId, VoteSessionDto dto) {
-        redisTemplate.opsForValue().set(String.format(KEY_ACTIVE, boardId), dto, Duration.ofHours(1));
+        cache.set(String.format(KEY_ACTIVE, boardId), dto, Duration.ofHours(1));
     }
 
     public void deleteLatestVoteSession(Long boardId) {
-        redisTemplate.unlink(String.format(KEY_ACTIVE, boardId));
+        cache.delete(String.format(KEY_ACTIVE, boardId));
     }
 }

@@ -7,13 +7,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
-import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.repository.configuration.EnableRedisRepositories;
-import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
-import org.springframework.data.redis.serializer.StringRedisSerializer;
-import tools.jackson.databind.DefaultTyping;
-import tools.jackson.databind.cfg.DateTimeFeature;
-import tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 
 /**
  * Redis 기반 인프라 구축 및 데이터 접근 설정
@@ -43,38 +38,9 @@ public class RedisConfig {
     @Bean
     public RedisClient redisClient() { return RedisClient.create(String.format("redis://%s:%d", host, port)); }
 
-    /** 애플리케이션 공통 Redis 데이터 조작 템플릿 정의 */
-    @Bean
-    public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory connectionFactory) {
-        RedisTemplate<String, Object> template = new RedisTemplate<>();
-        template.setConnectionFactory(connectionFactory);
-
-        /**
-         * * JSON 직렬화 설정
-         * 날짜 형식(ISO 8601) 유지 및 역직렬화 시 타입 정보(@class) 포함 전략 적용
-         */
-        GenericJacksonJsonRedisSerializer jsonSerializer = GenericJacksonJsonRedisSerializer.create(serializerBuilder -> {
-            serializerBuilder.customize(mapperBuilder -> {
-                mapperBuilder
-                        .configure(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS, false)
-                        .activateDefaultTypingAsProperty(
-                                BasicPolymorphicTypeValidator.builder()
-                                        .allowIfBaseType(Object.class)
-                                        .build(),
-                                DefaultTyping.NON_FINAL,
-                                "@class"
-                        );
-            });
-        });
-
-        // Key와 HashKey는 문자열 직렬화 방식 사용
-        template.setKeySerializer(new StringRedisSerializer());
-        template.setHashKeySerializer(new StringRedisSerializer());
-
-        // Value는 객체 저장을 위해 커스텀 JSON 직렬화 방식 사용
-        template.setValueSerializer(jsonSerializer);
-        template.setHashValueSerializer(new StringRedisSerializer());
-
-        return template;
+    /** 모든 값은 문자열로 저장하고 JSON 캐시는 조회 시 DTO 타입을 지정한다. */
+    @Bean(name = {"redisTemplate", "stringRedisTemplate"})
+    public StringRedisTemplate redisTemplate(RedisConnectionFactory connectionFactory) {
+        return new StringRedisTemplate(connectionFactory);
     }
 }

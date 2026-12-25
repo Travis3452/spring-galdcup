@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.redis.core.Cursor;
-import org.springframework.data.redis.core.RedisTemplate;
+import com.example.galdcup.common.redis.RedisJsonCache;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -19,7 +19,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class PostRedisManager {
 
-    private final RedisTemplate<String, Object> redisTemplate;
+    private final RedisJsonCache cache;
     private final StringRedisTemplate stringRedisTemplate;
 
     private static final String POST_KEY_PREFIX = "galdcup:posts:";
@@ -35,8 +35,7 @@ public class PostRedisManager {
      * 게시글 상세 조회
      */
     public Optional<PostDto> getPostDetail(Long postId) {
-        PostDto optionalPostDto = (PostDto) redisTemplate.opsForValue().get(DETAIL_KEY_PREFIX + postId);
-        return Optional.ofNullable(optionalPostDto);
+        return cache.get(DETAIL_KEY_PREFIX + postId, PostDto.class);
     }
 
     /**
@@ -49,8 +48,7 @@ public class PostRedisManager {
 
         String key = generateListKey(boardId, categoryId, threshold, pageable);
         try {
-            CachedPageResponse<PostDto> cached = (CachedPageResponse<PostDto>) redisTemplate.opsForValue().get(key);
-            return Optional.ofNullable(cached);
+            return cache.getPage(key, PostDto.class);
         } catch (Exception e) {
             log.error("Redis 조회 중 에러 발생: {}", e.getMessage());
             return Optional.empty();
@@ -62,7 +60,7 @@ public class PostRedisManager {
      */
     public void savePostDetail(PostDto postDto) {
         String key = DETAIL_KEY_PREFIX + postDto.id();
-        redisTemplate.opsForValue().set(key, postDto, DETAIL_TTL);
+        cache.set(key, postDto, DETAIL_TTL);
     }
 
     /**
@@ -74,19 +72,14 @@ public class PostRedisManager {
         }
 
         String key = generateListKey(boardId, categoryId, threshold, pageable);
-        redisTemplate.opsForValue().set(key, response, LIST_TTL);
+        cache.set(key, response, LIST_TTL);
     }
 
     /**
      * 해당 게시판의 모든 목록 캐시 삭제
      */
     public void deletePostListCache(Long boardId) {
-        String pattern = LIST_KEY_PREFIX + boardId + ":*";
-        Set<String> keys = redisTemplate.keys(pattern);
-        if (keys != null && !keys.isEmpty()) {
-            redisTemplate.unlink(keys);
-            log.info("🗑️ [Async Cache Delete] Board: {}, Count: {}", boardId, keys.size());
-        }
+        cache.deleteByPrefix(LIST_KEY_PREFIX + boardId + ":");
     }
 
     /**
@@ -101,13 +94,13 @@ public class PostRedisManager {
      * 게시글 조회수 캐시 삭제
      */
     public void deleteViewCache(Long postId) {
-        redisTemplate.delete(VIEW_KEY_PREFIX + postId);
+        stringRedisTemplate.delete(VIEW_KEY_PREFIX + postId);
     }
 
     /**
      * 게시글 상세 캐시 삭제
      */
-    public void deletePostDetailCache(Long postId) { redisTemplate.delete(DETAIL_KEY_PREFIX + postId); }
+    public void deletePostDetailCache(Long postId) { cache.delete(DETAIL_KEY_PREFIX + postId); }
 
     private String generateListKey(Long boardId, Long categoryId, Long threshold, Pageable pageable) {
         String cat = (categoryId == null) ? "all" : categoryId.toString();

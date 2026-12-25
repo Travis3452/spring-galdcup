@@ -3,6 +3,7 @@ package com.example.galdcup.board.voteSession.response;
 import com.example.galdcup.board.vote.domain.VoteOption;
 import com.example.galdcup.board.vote.response.VoteOptionDto;
 import com.example.galdcup.board.voteSession.domain.VoteSession;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -27,6 +28,7 @@ public class VoteSessionDto implements Serializable {
     private OffsetDateTime endTime;
     private List<VoteOptionDto> options;
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     public boolean isActive() {
         OffsetDateTime now = OffsetDateTime.now();
         return now.isAfter(startTime) && now.isBefore(endTime);
